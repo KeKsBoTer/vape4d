@@ -19,12 +19,8 @@ jobs:
         platform:
           - runner: ubuntu-latest
             target: x86_64
-          - runner: ubuntu-latest
-            target: x86
-            # the manylinux2014 (CentOS 7) i686 image can no longer install libatomic
-            manylinux: '2_28'
-            # numpy refuses free-threaded builds before 3.15 on 32-bit, so skip them
-            interpreter: -i python3.9 python3.10 python3.11 python3.12 python3.13 python3.14 python3.15
+          # no manylinux x86 (i686): installing libatomic in the i686 container fails on
+          # current runners (DNS errors); musllinux x86 and Windows x86 wheels remain
           - runner: ubuntu-latest
             target: aarch64
           - runner: ubuntu-latest
@@ -50,7 +46,7 @@ jobs:
           target: ${{ matrix.platform.target }}
           args: --release --features colormaps --features python --bindings pyo3 --out dist ${{ matrix.platform.interpreter || '--find-interpreter' }}
           sccache: 'true'
-          manylinux: ${{ matrix.platform.manylinux || 'auto' }}
+          manylinux: auto
       - name: Upload wheels
         uses: actions/upload-artifact@v4
         with:
