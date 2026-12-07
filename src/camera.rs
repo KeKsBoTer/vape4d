@@ -16,25 +16,17 @@ impl<P: Projection> Camera<P> {
         Camera {
             position,
             rotation,
-            projection: projection,
+            projection,
         }
     }
 
-    pub fn new_aabb_iso(
-        aabb: Aabb<f32>,
-        projection: P,
-        angle: Option<(f32, f32)>,
-    ) -> Self {
+    pub fn new_aabb_iso(aabb: Aabb<f32>, projection: P, angle: Option<(f32, f32)>) -> Self {
         let a = to_spherical(Vector3::new(-1., -1., -1.).normalize());
         let angle = angle.unwrap_or((a.y, a.z));
         let r = aabb.radius();
-        let corner =  from_spherical(angle.0, angle.1);
+        let corner = from_spherical(angle.0, angle.1);
         let view_dir = Quaternion::look_at(-corner, up_vector(corner));
-        Camera::new(
-            aabb.center() + corner * r * 2.8,
-            view_dir,
-            projection,
-        )
+        Camera::new(aabb.center() + corner * r * 2.8, view_dir, projection)
     }
 
     pub fn view_matrix(&self) -> Matrix4<f32> {
@@ -119,7 +111,7 @@ pub fn world2view(r: impl Into<Matrix3<f32>>, t: Point3<f32>) -> Matrix4<f32> {
     rt[1].w = t.y;
     rt[2].w = t.z;
     rt[3].w = 1.;
-    return rt.inverse_transform().unwrap().transpose();
+    rt.inverse_transform().unwrap().transpose()
 }
 
 pub fn build_proj(znear: f32, zfar: f32, fov_x: Rad<f32>, fov_y: Rad<f32>) -> Matrix4<f32> {
@@ -139,7 +131,7 @@ pub fn build_proj(znear: f32, zfar: f32, fov_x: Rad<f32>, fov_y: Rad<f32>) -> Ma
     p[3][2] = 1.;
     p[2][2] = zfar / (zfar - znear);
     p[2][3] = -(zfar * znear) / (zfar - znear);
-    return p.transpose();
+    p.transpose()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -181,7 +173,7 @@ impl Projection for OrthographicProjection {
         p[2][2] = -2.0 / (self.zfar - self.znear);
         p[2][3] = -(self.zfar + self.znear) / (self.zfar - self.znear);
         p[3][3] = 1.0;
-        return p.transpose();
+        p.transpose()
     }
 }
 
@@ -194,7 +186,7 @@ fn up_vector(view_dir: Vector3<f32>) -> Vector3<f32> {
     }
 }
 
-pub fn to_spherical(p:Vector3<f32>) -> Vector3<f32> {
+pub fn to_spherical(p: Vector3<f32>) -> Vector3<f32> {
     // Calculate rho
     let rho = p.magnitude();
 
@@ -214,7 +206,6 @@ pub fn to_spherical(p:Vector3<f32>) -> Vector3<f32> {
 
     Vector3::new(rho, theta, phi)
 }
-
 
 pub fn from_spherical(theta: f32, phi: f32) -> Vector3<f32> {
     let x = theta.sin() * phi.sin();

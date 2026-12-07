@@ -55,7 +55,7 @@ impl Volume {
         }
     }
 
-    pub fn load_npy<'a, R>(reader: R, time_first: bool) -> anyhow::Result<Vec<Self>>
+    pub fn load_npy<R>(reader: R, time_first: bool) -> anyhow::Result<Vec<Self>>
     where
         R: Read + Seek,
     {
@@ -63,7 +63,7 @@ impl Volume {
         Self::read(array, time_first)
     }
 
-    pub fn read_dyn<'a, R, P>(array: NpyFile<R>, time_first: bool) -> anyhow::Result<Vec<Self>>
+    pub fn read_dyn<R, P>(array: NpyFile<R>, time_first: bool) -> anyhow::Result<Vec<Self>>
     where
         R: Read,
         P: Into<f64> + Deserialize,
@@ -127,7 +127,7 @@ impl Volume {
             ),
         };
 
-        let results = (0..channels as usize)
+        let results = (0..channels)
             .map(|c| Self {
                 timesteps: timesteps as u32,
                 resolution: resolution.into(),
@@ -141,7 +141,7 @@ impl Volume {
         Ok(results)
     }
 
-    pub fn read<'a, R>(array: NpyFile<R>, time_first: bool) -> anyhow::Result<Vec<Self>>
+    pub fn read<R>(array: NpyFile<R>, time_first: bool) -> anyhow::Result<Vec<Self>>
     where
         R: Read,
     {
@@ -177,7 +177,7 @@ impl Volume {
             d => anyhow::bail!("unsupported type {:}", d.descr()),
         }
     }
-    pub fn load_numpy<'a, R>(mut reader: R, time_first: bool) -> anyhow::Result<Vec<Self>>
+    pub fn load_numpy<R>(mut reader: R, time_first: bool) -> anyhow::Result<Vec<Self>>
     where
         R: Read + Seek,
     {
@@ -193,7 +193,7 @@ impl Volume {
         }
     }
 
-    pub fn load_npz<'a, R>(reader: R, time_first: bool) -> anyhow::Result<Vec<Self>>
+    pub fn load_npz<R>(reader: R, time_first: bool) -> anyhow::Result<Vec<Self>>
     where
         R: Read + Seek,
     {
@@ -255,7 +255,7 @@ impl VolumeGPU {
 
 #[repr(C)]
 #[derive(Zeroable, Clone, Copy, Debug)]
-pub struct Aabb<F: Float + BaseNum> {
+pub struct Aabb<F> {
     pub min: Point3<F>,
     pub max: Point3<F>,
 }

@@ -1,7 +1,9 @@
-from typing import Optional, Union,Tuple,List
+from typing import List, Optional, Tuple, Union
+
+import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.colors import Colormap
-import numpy as np
+
 from . import vape4d
 
 
@@ -46,11 +48,13 @@ def render(
         # check if we have a single channel
         if volume.shape[1] != 1:
             raise ValueError("only one channel supported")
+        # drop the channel axis: the renderer expects [T, D, H, W]
+        volume = volume[:, 0]
     elif volume.ndim == 4:
         pass
     elif volume.ndim == 3:
-        # add one channel
-        volume = volume[:, None]
+        # single time step: [D, H, W] -> [1, D, H, W]
+        volume = volume[None]
     else:
         raise ValueError(
             "volume must have shape [T,1, D, H, W], [T, D, H, W] or [D,H,W] "

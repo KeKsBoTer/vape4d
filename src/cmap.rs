@@ -32,12 +32,12 @@ static COLORMAPS_CMASHER: include_dir::Dir = include_dir!("colormaps/cmasher");
 fn load_cmaps(dir: &Dir) -> HashMap<String, GenericColorMap> {
     let cmaps: HashMap<String, GenericColorMap> = dir
         .files()
-        .filter_map(|f| {
+        .map(|f| {
             let file_name = f.path();
             let reader = Cursor::new(f.contents());
             let name = file_name.file_stem().unwrap().to_str().unwrap().to_string();
             let cmap = GenericColorMap::read(reader).unwrap();
-            return Some((name, cmap));
+            (name, cmap)
         })
         .collect();
     cmaps
@@ -84,14 +84,16 @@ impl ListedColorMap {
         )
     }
 
-    pub fn from_npy<'a, R>(reader: R) -> anyhow::Result<Self>
+    pub fn from_npy<R>(reader: R) -> anyhow::Result<Self>
     where
         R: Read + Seek,
     {
         let npz_file = npyz::NpyFile::new(reader)?;
         let values: Vec<_> = npz_file
             .into_vec::<f32>()?
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|v| {
                 Vector4::new(
                     (v[0] * 255.) as u8,
@@ -135,7 +137,7 @@ impl ListedColorMap {
     }
 }
 
-impl<'a> ColorMap for &'a ListedColorMap {
+impl ColorMap for &ListedColorMap {
     type Item = ListedColorMap;
     fn sample(&self, x: f32) -> Vector4<u8> {
         let n = self.0.len() as f32;
@@ -235,7 +237,7 @@ impl ColorMapGPU {
     }
 
     fn size(&self) -> u32 {
-        return self.texture.size().width;
+        self.texture.size().width
     }
 
     pub(crate) fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
@@ -277,7 +279,7 @@ impl ColorMapGPU {
                 rows_per_image: None,
             },
             wgpu::Extent3d {
-                width: self.size() as u32,
+                width: self.size(),
                 height: 1,
                 depth_or_array_layers: 1,
             },
@@ -324,7 +326,7 @@ impl LinearSegmentedColorMap {
         };
 
         if let Some(a) = &a {
-            if !Self::check_values(&a) {
+            if !Self::check_values(a) {
                 return Err(anyhow::anyhow!(
                     "x values for alpha are not in (0,1) or ascending"
                 ));
@@ -337,15 +339,15 @@ impl LinearSegmentedColorMap {
         Ok(serde_json::from_reader(reader)?)
     }
 
-    fn check_values(v: &Vec<(f32, f32, f32)>) -> bool {
+    fn check_values(v: &[(f32, f32, f32)]) -> bool {
         let mut last_x = 0.0;
         for (x, _, _) in v.iter() {
-            if x < &last_x || x > &1.0 || x < &0.0 {
+            if x < &last_x || !(&0.0..=&1.0).contains(&x) {
                 return false;
             }
             last_x = *x;
         }
-        return true;
+        true
     }
     pub fn from_color_map(cmap: impl ColorMap, n: u32) -> Self {
         let mut r = vec![];
@@ -378,11 +380,7 @@ impl LinearSegmentedColorMap {
 impl ColorMap for &LinearSegmentedColorMap {
     type Item = LinearSegmentedColorMap;
     fn sample(&self, x: f32) -> Vector4<u8> {
-        let a = self
-            .a
-            .as_ref()
-            .map(|a| sample_channel(x, &a))
-            .unwrap_or(1.0);
+        let a = self.a.as_ref().map(|a| sample_channel(x, a)).unwrap_or(1.0);
         Vector4::new(
             (sample_channel(x, &self.r) * 255.) as u8,
             (sample_channel(x, &self.g) * 255.) as u8,
@@ -469,7 +467,7 @@ fn sample_channel(x: f32, values: &[(f32, f32, f32)]) -> f32 {
             return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
         }
     }
-    return 0.0;
+    0.0
 }
 
 fn merge_neighbours(values: &mut Vec<(f32, f32, f32)>) {
@@ -537,7 +535,7 @@ impl GenericColorMap {
     }
 }
 
-impl<'a> ColorMap for &'a GenericColorMap {
+impl ColorMap for &GenericColorMap {
     fn sample(&self, x: f32) -> Vector4<u8> {
         match self {
             GenericColorMap::Listed(c) => c.sample(x),

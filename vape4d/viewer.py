@@ -7,10 +7,10 @@ import random
 from dataclasses import dataclass
 from typing import Optional
 
-from matplotlib import pyplot as plt
-from matplotlib.colors import Colormap
 import numpy as np
 from IPython.display import DisplayObject
+from matplotlib import pyplot as plt
+from matplotlib.colors import Colormap
 
 VAPE_URL = os.environ.get("VAPE_URL", "https://keksboter.github.io/vape4d")
 
@@ -125,7 +125,7 @@ class VolumeViewer(DisplayObject):
         np.save(buffer2, colormap_data)
         cmap_code = base64.b64encode(buffer2.getvalue())
 
-        canvas_id = f"vape4d_canvas_{str(random.randint(0,2**32))}"
+        canvas_id = f"vape4d_canvas_{str(random.randint(0, 2**32))}"
         html_code = _TEMPLATE_IFRAME.format(
             canvas_id=canvas_id,
             data_code=data_code.decode("utf-8"),

@@ -71,20 +71,19 @@ impl WGPUContext {
     ) -> anyhow::Result<Self> {
         let adapter = wgpu::util::initialize_adapter_from_env_or_default(instance, surface)
             .await
-            .ok_or(anyhow::anyhow!("Failed to find a suitable adapter"))?;
+            .map_err(|e| anyhow::anyhow!("Failed to find a suitable adapter: {e}"))?;
 
         let required_features = wgpu::Features::default();
 
         let (device, queue) = adapter
-            .request_device(
-                &wgpu::DeviceDescriptor {
-                    required_features,
-                    required_limits: adapter.limits(),
-                    label: None,
-                    memory_hints: wgpu::MemoryHints::default(),
-                },
-                None,
-            )
+            .request_device(&wgpu::DeviceDescriptor {
+                required_features,
+                required_limits: adapter.limits(),
+                label: None,
+                memory_hints: wgpu::MemoryHints::default(),
+                experimental_features: wgpu::ExperimentalFeatures::default(),
+                trace: wgpu::Trace::Off,
+            })
             .await?;
 
         Ok(Self {
@@ -141,9 +140,9 @@ impl WindowContext {
         }
         let window = Arc::new(window);
 
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: Backends::all().symmetric_difference(Backends::BROWSER_WEBGPU),
-            ..Default::default()
+            ..wgpu::InstanceDescriptor::new_with_display_handle(Box::new(window.clone()))
         });
 
         let surface: wgpu::Surface = instance.create_surface(window.clone())?;
@@ -160,14 +159,11 @@ impl WindowContext {
 
         let surface_caps = surface.get_capabilities(&wgpu_context.adapter);
 
-        let surface_format = surface_caps
+        let surface_format = *surface_caps
             .formats
             .iter()
-            .filter(|f| f.is_srgb())
-            .next()
-            .unwrap_or(&surface_caps.formats[0])
-            .clone();
-        let surface_format = surface_format;
+            .find(|f| f.is_srgb())
+            .unwrap_or(&surface_caps.formats[0]);
 
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -182,8 +178,9 @@ impl WindowContext {
             },
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
             view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::default(),
         };
-        surface.configure(&device, &config);
+        surface.configure(device, &config);
 
         let ui_renderer = ui_renderer::EguiWGPU::new(device, surface_format, &window);
 
@@ -207,7 +204,7 @@ impl WindowContext {
         let radius = volumes[0].aabb.radius();
         let ratio = size.width as f32 / size.height as f32;
         let camera = Camera::new_aabb_iso(
-            volumes[0].aabb.clone(),
+            volumes[0].aabb,
             OrthographicProjection::new(Vector2::new(ratio, 1.) * 2. * radius, 1e-4, 100.),
             None,
         );
@@ -292,13 +289,30 @@ impl WindowContext {
         }
     }
 
-    fn render(&mut self) -> Result<(), wgpu::SurfaceError> {
+    fn render(&mut self) {
         let window_size = self.window.inner_size();
         if window_size.width != self.config.width || window_size.height != self.config.height {
             self.resize(window_size, None);
         }
 
-        let output = self.surface.get_current_texture()?;
+        let output = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(texture) => texture,
+            wgpu::CurrentSurfaceTexture::Suboptimal(texture) => {
+                // texture is still usable; reconfigure for the next frame
+                self.surface
+                    .configure(&self.wgpu_context.device, &self.config);
+                texture
+            }
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                log::warn!("surface outdated or lost, reconfiguring");
+                self.resize(self.window.inner_size(), None);
+                return;
+            }
+            // skip this frame and try again on the next one
+            wgpu::CurrentSurfaceTexture::Timeout
+            | wgpu::CurrentSurfaceTexture::Occluded
+            | wgpu::CurrentSurfaceTexture::Validation => return,
+        };
         let view_rgb = output.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.config.format),
             ..Default::default()
@@ -341,7 +355,7 @@ impl WindowContext {
         let mut frame_data = Vec::new();
 
         if let Some(selected_channel) = self.selected_channel {
-            let camera = self.camera.clone();
+            let camera = self.camera;
             frame_data.push(self.renderer.prepare(
                 &self.wgpu_context.device,
                 &self.volumes[selected_channel],
@@ -351,13 +365,13 @@ impl WindowContext {
             ));
         } else {
             for v in &self.volumes {
-                let mut camera = self.camera.clone();
+                let mut camera = self.camera;
                 camera
                     .projection
                     .resize(cell_width as u32, cell_height as u32);
                 frame_data.push(self.renderer.prepare(
                     &self.wgpu_context.device,
-                    &v,
+                    v,
                     &camera,
                     &self.render_settings,
                     &self.cmap_gpu,
@@ -372,6 +386,7 @@ impl WindowContext {
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: &view_rgb,
                         resolve_target: None,
+                        depth_slice: None,
                         ops: wgpu::Operations {
                             load: wgpu::LoadOp::Clear(self.background_color),
                             store: wgpu::StoreOp::Store,
@@ -393,7 +408,7 @@ impl WindowContext {
                         1.,
                     );
                 }
-                self.renderer.render(&mut render_pass, &v);
+                self.renderer.render(&mut render_pass, v);
             }
 
             if let Some(state) = &ui_state {
@@ -409,8 +424,7 @@ impl WindowContext {
             .queue
             .submit(std::iter::once(encoder.finish()));
 
-        output.present();
-        Ok(())
+        self.wgpu_context.queue.present(output);
     }
 }
 
@@ -505,19 +519,7 @@ pub async fn open_window(
                 let dt = now-last;
                 last = now;
                 state.update(dt);
-                match state.render() {
-                    Ok(_) => {}
-                    // Reconfigure the surface if lost
-                    Err(wgpu::SurfaceError::Lost) =>{
-                        log::error!("lost surface!");
-                         state.resize(state.window.inner_size(), None)
-
-                        },
-                    // The system is out of memory, we should probably quit
-                    Err(wgpu::SurfaceError::OutOfMemory) =>target.exit(),
-                    // All other errors (Outdated, Timeout) should be resolved by the next frame
-                    Err(e) => println!("error: {:?}", e),
-                }
+                state.render();
             }
             _ => {}
         },
@@ -546,5 +548,5 @@ pub async fn open_window(
         _ => {},
     })?;
     log::info!("exit!");
-    return Ok(());
+    Ok(())
 }

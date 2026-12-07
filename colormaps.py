@@ -1,9 +1,10 @@
 # %%
 import json
-from matplotlib import pyplot as plt
 from os import makedirs
-from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Colormap
+
 import numpy as np
+from matplotlib import pyplot as plt
+from matplotlib.colors import Colormap, LinearSegmentedColormap, ListedColormap
 
 
 def export_colormaps(cm_module, folder: str):

@@ -1,6 +1,7 @@
 from copy import deepcopy
-from matplotlib.colors import Colormap, LinearSegmentedColormap, ListedColormap
+
 import numpy as np
+from matplotlib.colors import Colormap, LinearSegmentedColormap, ListedColormap
 
 
 def diverging_alpha(cmap: Colormap) -> Colormap:
@@ -18,6 +19,8 @@ def diverging_alpha(cmap: Colormap) -> Colormap:
         for i, a in enumerate(cmap.colors):
             a.append(2 * abs(i / cmap.N - 0.5))
     elif isinstance(cmap, LinearSegmentedColormap):
+        # copy() shares the segment dict with the original colormap
+        cmap._segmentdata = dict(cmap._segmentdata)
         cmap._segmentdata["alpha"] = np.array(
             [[0.0, 1.0, 1.0], [0.5, 0.0, 0.0], [1.0, 1.0, 1.0]]
         )
@@ -39,10 +42,12 @@ def linear_increasing_alpha(cmap: Colormap) -> Colormap:
     """
     cmap = cmap.copy()
     if isinstance(cmap, ListedColormap):
-        cmap.colors = cmap.colors.copy()
+        cmap.colors = deepcopy(cmap.colors)
         for i, a in enumerate(cmap.colors):
             a.append(i / (cmap.N - 1))
     elif isinstance(cmap, LinearSegmentedColormap):
+        # copy() shares the segment dict with the original colormap
+        cmap._segmentdata = dict(cmap._segmentdata)
         cmap._segmentdata["alpha"] = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
     else:
         raise TypeError(

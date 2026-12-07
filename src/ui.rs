@@ -22,7 +22,7 @@ pub(crate) fn ui(state: &mut WindowContext) {
                 if with_animation {
                     ui.label("Time");
                     ui.add(
-                        egui::Slider::new(&mut state.render_settings.time, (0.)..=(1.))
+                        egui::Slider::new(&mut state.render_settings.time, (0.)..=1.)
                             .clamping(egui::SliderClamping::Always)
                             .custom_formatter(|v, _| format!("{:.2}", v)),
                     );
@@ -35,9 +35,9 @@ pub(crate) fn ui(state: &mut WindowContext) {
                         egui::DragValue::from_get_set(|v| {
                             if let Some(v) = v {
                                 state.animation_duration = Duration::from_secs_f64(v);
-                                return v;
+                                v
                             } else {
-                                return state.animation_duration.as_secs_f64();
+                                state.animation_duration.as_secs_f64()
                             }
                         })
                         .suffix("s")
@@ -50,7 +50,7 @@ pub(crate) fn ui(state: &mut WindowContext) {
                 ui.add(
                     egui::DragValue::new(&mut state.render_settings.step_size)
                         .speed(0.01)
-                        .range((1e-3)..=(0.1)),
+                        .range((1e-3)..=0.1),
                 );
                 ui.end_row();
 
@@ -58,7 +58,7 @@ pub(crate) fn ui(state: &mut WindowContext) {
                 ui.add(
                     egui::DragValue::new(&mut state.render_settings.distance_scale)
                         .speed(0.01)
-                        .range((1e-4)..=(100000.)),
+                        .range((1e-4)..=100000.),
                 );
                 ui.end_row();
                 ui.label("Background Color");
@@ -189,13 +189,13 @@ pub(crate) fn ui(state: &mut WindowContext) {
                         let cmaps = &COLORMAPS;
                         let mut selected_cmap: (String, String) = ui.ctx().data_mut(|d| {
                             d.get_persisted_mut_or(
-                                "selected_cmap".into(),
+                                egui::Id::unique("selected_cmap"),
                                 ("seaborn".to_string(), "icefire".to_string()),
                             )
                             .clone()
                         });
                         let mut search_term: String = ui.ctx().data_mut(|d| {
-                            d.get_temp_mut_or("cmap_search".into(), "".to_string())
+                            d.get_temp_mut_or(egui::Id::unique("cmap_search"), "".to_string())
                                 .clone()
                         });
                         ui.label("Colormap");
@@ -244,11 +244,11 @@ pub(crate) fn ui(state: &mut WindowContext) {
                                 state.cmap.a = old_alpha;
                             }
                             ui.ctx().data_mut(|d| {
-                                d.insert_persisted("selected_cmap".into(), selected_cmap);
+                                d.insert_persisted(egui::Id::unique("selected_cmap"), selected_cmap);
                             });
                         }
                         ui.ctx()
-                            .data_mut(|d| d.insert_temp("cmap_search".into(), search_term));
+                            .data_mut(|d| d.insert_temp(egui::Id::unique("cmap_search"), search_term));
                         if state.cmap.a.is_none() {
                             state.cmap.a = Some(vec![(0.0, 1.0, 1.0), (1.0, 1.0, 1.0)]);
                         }
@@ -265,7 +265,7 @@ pub(crate) fn ui(state: &mut WindowContext) {
                     .render_settings
                     .vmax
                     .unwrap_or(state.volumes[0].volume.max_value);
-                show_cmap(ui, egui::Id::new("cmap preview"), &state.cmap, vmin, vmax);
+                show_cmap(ui, egui::Id::unique("cmap preview"), &state.cmap, vmin, vmax);
 
                 ui.heading("Alpha Channel");
                 ui.end_row();
@@ -362,8 +362,8 @@ pub(crate) fn ui(state: &mut WindowContext) {
         });
     }
 
-    let frame_rect = ctx.available_rect();
-    egui::Area::new(egui::Id::new("orientation"))
+    let frame_rect = ctx.content_rect();
+    egui::Area::new(egui::Id::unique("orientation"))
         .fixed_pos(Pos2::new(frame_rect.left(), frame_rect.bottom()))
         .anchor(Align2::LEFT_BOTTOM, Vec2::new(0., 0.))
         .interactable(false)
@@ -501,9 +501,9 @@ pub fn tf_ui(ui: &mut Ui, points: &mut Vec<(f32, f32, f32)>) -> egui::Response {
 use std::hash::Hash;
 fn load_or_create<C>(ui: &egui::Ui, cmap: C, n: u32) -> egui::TextureId
 where
-    C: ColorMap + Hash,
+    C: ColorMap + Hash + std::fmt::Debug,
 {
-    let id = Id::new(&cmap);
+    let id = Id::unique(&cmap);
     let tex: Option<egui::TextureHandle> = ui.ctx().data_mut(|d| d.get_temp(id));
     match tex {
         Some(tex) => tex.id(),
@@ -518,7 +518,7 @@ where
             );
             let tex_id = tex.id();
             ui.ctx().data_mut(|d| d.insert_temp(id, tex));
-            return tex_id;
+            tex_id
         }
     }
 }
@@ -561,7 +561,13 @@ fn optional_drag<T: Numeric>(
     }
 }
 
-fn show_cmap(ui: &mut egui::Ui, id: egui::Id, cmap: impl ColorMap + Hash, vmin: f32, vmax: f32) {
+fn show_cmap(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    cmap: impl ColorMap + Hash + std::fmt::Debug,
+    vmin: f32,
+    vmax: f32,
+) {
     let texture = load_or_create(ui, cmap, COLORMAP_RESOLUTION);
     let width = vmax - vmin;
     let height = width / 5.;

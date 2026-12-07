@@ -19,10 +19,10 @@ impl VolumeRenderer {
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("render pipeline layout"),
             bind_group_layouts: &[
-                &Self::bind_group_layout(device),
-                &ColorMapGPU::bind_group_layout(device),
+                Some(&Self::bind_group_layout(device)),
+                Some(&ColorMapGPU::bind_group_layout(device)),
             ],
-            push_constant_ranges: &[],
+            immediate_size: 0,
         });
 
         let shader = device.create_shader_module(wgpu::include_wgsl!("shaders/raymarch.wgsl"));
@@ -57,7 +57,7 @@ impl VolumeRenderer {
             },
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
 
@@ -99,7 +99,7 @@ impl VolumeRenderer {
         let settings_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("settnigs buffer"),
             contents: bytemuck::bytes_of(&RenderSettingsUniform::from_settings(
-                &render_settings,
+                render_settings,
                 &volume.volume,
             )),
             usage: wgpu::BufferUsages::UNIFORM,
@@ -333,7 +333,7 @@ impl RenderSettingsUniform {
             volume_aabb_min: volume_aabb.min.to_vec().extend(0.),
             volume_aabb_max: volume_aabb.max.to_vec().extend(0.),
             time: settings.time,
-            time_steps: volume.timesteps as u32,
+            time_steps: volume.timesteps,
             clipping_min: settings
                 .clipping_aabb
                 .map(|bb| bb.min.to_vec().extend(0.))

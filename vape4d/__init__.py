@@ -1,10 +1,11 @@
-from .render import render
 from . import utils
+from .render import render
 
 try:
     # check if ipython is available
     import IPython as _
-    from .viewer import viewer, ViewerSettings, VolumeViewer
+
+    from .viewer import ViewerSettings, VolumeViewer, viewer
 except ImportError:
     pass
 

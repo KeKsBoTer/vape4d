@@ -11,6 +11,8 @@ colormaps/
 **/.ipynb_checkpoints
 
 # dev stuff
+# default file name when saving a colormap from the viewer
+/colormap.json
 cmaps_custom/
 volumes/
 public/*.wasm

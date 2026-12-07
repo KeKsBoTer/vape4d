@@ -162,10 +162,10 @@ async fn load_colormap() -> Result<Option<Vec<u8>>, JsValue> {
     let search_string = window.location().search()?;
     let file_param = web_sys::UrlSearchParams::new_with_str(&search_string)?.get("colormap");
 
-    return match file_param {
-        Some(url) => download_file(window, url).await.map(|v| Some(v)),
+    match file_param {
+        Some(url) => download_file(window, url).await.map(Some),
         None => Ok(None),
-    };
+    }
 }
 
 /// load volume data from a file file promt or url (HTTP Get parameter "file")
@@ -193,7 +193,7 @@ async fn load_data() -> Result<Vec<u8>, JsValue> {
         }
         data.unwrap()
     };
-    return Ok(file_data);
+    Ok(file_data)
 }
 
 fn show_error(document: &web_sys::Document, error: anyhow::Error) -> Result<(), JsValue> {
@@ -222,7 +222,11 @@ async fn start_viewer(
         .document()
         .ok_or(JsError::new("cannot access document"))?;
 
-    document.set_title(&format!("{} v{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")));
+    document.set_title(&format!(
+        "{} v{}",
+        env!("CARGO_PKG_NAME"),
+        env!("CARGO_PKG_VERSION")
+    ));
 
     let canvas = document
         .get_element_by_id(&canvas_id)

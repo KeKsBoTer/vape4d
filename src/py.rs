@@ -13,8 +13,10 @@ use crate::{
 };
 
 #[pymodule]
-fn vape4d<'py>(m: &Bound<'py, PyModule>) -> PyResult<()> {
-    #[pyfn(m)]
+mod vape4d {
+    use super::*;
+
+    #[pyfunction]
     fn render_video<'py>(
         py: Python<'py>,
         volume: PyReadonlyArrayDyn<'py, f16>,
@@ -65,16 +67,16 @@ fn vape4d<'py>(m: &Bound<'py, PyModule>) -> PyResult<()> {
         ))
         .map_err(|e| PyTypeError::new_err(format!("{:?}", e)))?;
 
-        let shape = StrideShape::from((time.len(), width as usize, height as usize, 4 as usize));
+        let shape = StrideShape::from((time.len(), height as usize, width as usize, 4_usize));
         let arr = numpy::ndarray::Array4::from_shape_vec(
             shape,
             img.iter().flat_map(|img| img.to_vec()).collect(),
         )
         .map_err(|e| PyTypeError::new_err(format!("{:?}", e)))?;
-        return Ok(arr.into_pyarray(py));
+        Ok(arr.into_pyarray(py))
     }
 
-    #[pyfn(m)]
+    #[pyfunction]
     fn standalone<'py>(_py: Python<'py>) -> PyResult<()> {
         // donts pass first argument (binary name) to parser
         match pollster::block_on(viewer(env::args().skip(1))) {
@@ -85,7 +87,6 @@ fn vape4d<'py>(m: &Bound<'py, PyModule>) -> PyResult<()> {
             ))),
         }
     }
-    Ok(())
 }
 
 fn parse_interpolation(text: &str) -> anyhow::Result<wgpu::FilterMode> {

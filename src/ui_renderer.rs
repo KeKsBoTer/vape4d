@@ -16,7 +16,16 @@ impl EguiWGPU {
         let ctx = Default::default();
         Self {
             winit: egui_winit::State::new(ctx, ViewportId::ROOT, window, None, None, None),
-            renderer: egui_wgpu::Renderer::new(device, output_format, None, 1, false),
+            renderer: egui_wgpu::Renderer::new(
+                device,
+                output_format,
+                egui_wgpu::RendererOptions {
+                    msaa_samples: 1,
+                    depth_stencil_format: None,
+                    dithering: false,
+                    predictable_texture_filtering: false,
+                },
+            ),
         }
     }
 
@@ -32,12 +41,17 @@ impl EguiWGPU {
         event: &winit::event::WindowEvent,
     ) -> bool {
         let resp = self.winit.on_window_event(window, event);
-        return resp.consumed;
+        resp.consumed
     }
 
     pub fn begin_frame(&mut self, window: &winit::window::Window) {
         let raw_input = self.winit.take_egui_input(window);
-        self.winit.egui_ctx().begin_pass(raw_input);
+        let ctx = self.winit.egui_ctx();
+        ctx.begin_pass(raw_input);
+        // Since egui 0.38 every pass registers a full-screen background layer, and
+        // the pointer counts as "over egui" there unless the root Ui was used.
+        // Touch it once so clicks outside our windows reach the camera controller.
+        ctx.root_ui(|_| {});
     }
 
     /// Returns `needs_repaint` and shapes to draw.
@@ -55,7 +69,7 @@ impl EguiWGPU {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        output: FullOutput,
+        mut output: FullOutput,
     ) -> UIRenderState {
         let clipped_meshes = self
             .winit
@@ -68,8 +82,10 @@ impl EguiWGPU {
             pixels_per_point: self.winit.egui_ctx().pixels_per_point(),
         };
 
-        for (id, delta) in &output.textures_delta.set {
-            self.renderer.update_texture(device, queue, *id, &delta);
+        for (id, deltas) in output.textures_delta.set.drain() {
+            for delta in &deltas {
+                self.renderer.update_texture(device, queue, id, delta);
+            }
         }
 
         self.renderer
@@ -87,8 +103,8 @@ impl EguiWGPU {
             .render(render_pass, &state.clipped_meshes, &state.screen_descriptor);
     }
 
-    pub fn cleanup(&mut self, state: UIRenderState) {
-        for id in &state.output.textures_delta.free {
+    pub fn cleanup(&mut self, mut state: UIRenderState) {
+        for id in state.output.textures_delta.free.drain() {
             self.renderer.free_texture(&id);
         }
     }

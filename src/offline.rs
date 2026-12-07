@@ -42,13 +42,14 @@ async fn render_view<P: Projection>(
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("render encoder"),
     });
-    let frame_data = renderer.prepare(device, volume, &camera, &render_settings, cmap);
+    let frame_data = renderer.prepare(device, volume, &camera, render_settings, cmap);
     {
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("render pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &target_view,
                 resolve_target: None,
+                depth_slice: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(bg),
                     store: wgpu::StoreOp::Store,
@@ -57,6 +58,7 @@ async fn render_view<P: Projection>(
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
         renderer.render(&mut render_pass, &frame_data);
     }
@@ -77,12 +79,12 @@ pub async fn render_volume(
     temporal_interpolation: wgpu::FilterMode,
     camera_angle: Option<(f32, f32)>,
 ) -> anyhow::Result<Vec<ImageBuffer<Rgba<u8>, Vec<u8>>>> {
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let wgpu_context = WGPUContext::new(&instance, None).await?;
     let device = &wgpu_context.device;
     let queue = &wgpu_context.queue;
 
-    let aabb = volumes[0].aabb.clone();
+    let aabb = volumes[0].aabb;
     let volume_gpu: Vec<VolumeGPU> = volumes
         .into_iter()
         .map(|v| VolumeGPU::new(device, queue, v))
@@ -91,14 +93,14 @@ pub async fn render_volume(
 
     let render_format = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-    let mut renderer = VolumeRenderer::new(&device, render_format);
+    let mut renderer = VolumeRenderer::new(device, render_format);
 
     let ratio = resolution.x as f32 / resolution.y as f32;
     let radius = aabb.radius();
     let camera = Camera::new_aabb_iso(
         aabb,
         OrthographicProjection::new(Vector2::new(ratio, 1.) * radius * 2., 0.01, 1000.),
-        camera_angle
+        camera_angle,
     );
 
     let mut images: Vec<ImageBuffer<Rgba<u8>, Vec<u8>>> = Vec::with_capacity(frames.len());
@@ -141,7 +143,7 @@ pub async fn download_texture(
     ))?;
     let fb_size = texture.size();
     let align: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1;
-    let bytes_per_row = (texel_size * fb_size.width) + align & !align;
+    let bytes_per_row = ((texel_size * fb_size.width) + align) & !align;
 
     let output_buffer_size = (bytes_per_row * fb_size.height) as wgpu::BufferAddress;
 
@@ -173,8 +175,7 @@ pub async fn download_texture(
     let sub_idx = queue.submit(std::iter::once(encoder.finish()));
 
     let mut image = {
-        let data: wgpu::BufferView<'_> =
-            download_buffer(device, &staging_buffer, Some(sub_idx)).await;
+        let data: wgpu::BufferView = download_buffer(device, &staging_buffer, Some(sub_idx)).await;
 
         ImageBuffer::<Rgba<u8>, _>::from_raw(
             bytes_per_row / texel_size,
@@ -187,24 +188,25 @@ pub async fn download_texture(
     };
     staging_buffer.unmap();
 
-    return Ok(image::imageops::crop(&mut image, 0, 0, fb_size.width, fb_size.height).to_image());
+    Ok(image::imageops::crop(&mut image, 0, 0, fb_size.width, fb_size.height).to_image())
 }
 
-async fn download_buffer<'a>(
+async fn download_buffer(
     device: &wgpu::Device,
-    buffer: &'a wgpu::Buffer,
+    buffer: &wgpu::Buffer,
     wait_idx: Option<wgpu::SubmissionIndex>,
-) -> wgpu::BufferView<'a> {
+) -> wgpu::BufferView {
     let slice = buffer.slice(..);
 
     let (tx, rx) = futures_intrusive::channel::shared::oneshot_channel();
     slice.map_async(wgpu::MapMode::Read, move |result| tx.send(result).unwrap());
-    device.poll(match wait_idx {
-        Some(idx) => wgpu::Maintain::WaitForSubmissionIndex(idx),
-        None => wgpu::Maintain::Wait,
-    });
+    device
+        .poll(wgpu::PollType::Wait {
+            submission_index: wait_idx,
+            timeout: None,
+        })
+        .unwrap();
     rx.receive().await.unwrap().unwrap();
 
-    let view = slice.get_mapped_range();
-    return view;
+    slice.get_mapped_range().unwrap()
 }
