@@ -4307,7 +4307,7 @@ dependencies = [
 
 [[package]]
 name = "vape4d"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "anyhow",
  "bytemuck",
