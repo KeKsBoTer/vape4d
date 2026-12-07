@@ -47,7 +47,8 @@ jobs:
           python colormaps.py
       - name: Build
         run: |
-          cargo install wasm-bindgen-cli --version 0.2.100
+          # the CLI must match the wasm-bindgen crate version in Cargo.lock exactly
+          cargo install wasm-bindgen-cli --locked --version "$(cargo pkgid wasm-bindgen | sed 's/.*@//')"
           bash build_wasm.sh
 
       # build docs
